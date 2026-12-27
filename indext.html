@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>a-z</title>
+<style>
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: #f0fdf4; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 12px; }
+  .card { background: #fff; width: 100%; max-width: 720px; border-radius: 24px; padding: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.08); text-align: center; }
+  
+  /* 起始畫面 */
+  .badge-title { display: inline-block; background: #dcfce7; color: #15803d; font-size: 38px; font-weight: 900; padding: 8px 28px; border-radius: 16px; margin-bottom: 24px; letter-spacing: 4px; }
+  .input-row { display: flex; gap: 16px; justify-content: center; margin-bottom: 28px; flex-wrap: wrap; }
+  .input-box { display: flex; flex-direction: column; align-items: center; background: #f8fafc; border: 3px solid #cbd5e1; border-radius: 18px; padding: 12px 16px; width: 180px; }
+  .input-label { font-size: 24px; font-weight: 900; color: #334155; margin-bottom: 8px; }
+  input { font-size: 32px; font-weight: 900; width: 100%; border: none; border-bottom: 2px solid #cbd5e1; background: transparent; text-align: center; color: #0f172a; outline: none; padding: 4px 0; }
+  input:focus { border-bottom-color: #16a34a; }
+  
+  /* 超大單一題號顯示 */
+  .progress-num { font-size: 54px; font-weight: 900; color: #0f172a; background: #dcfce7; border-radius: 16px; padding: 6px 0; margin-bottom: 18px; }
+  
+  /* 26 字母網格 */
+  .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 22px; }
+  @media (max-width: 520px) { .grid { grid-template-columns: repeat(5, 1fr); gap: 8px; } }
+  .letter-btn { background: #f8fafc; border: 3px solid #cbd5e1; border-radius: 14px; font-size: 34px; font-weight: 900; padding: 14px 0; cursor: pointer; color: #1e293b; transition: 0.1s; }
+  .letter-btn:active { transform: scale(0.94); }
+  .letter-btn.selected { background: #16a34a; color: #fff; border-color: #15803d; transform: scale(1.04); box-shadow: 0 4px 10px rgba(22, 163, 74, 0.3); }
+  .letter-btn:disabled:not(.selected) { opacity: 0.35; cursor: not-allowed; }
+  .letter-btn.selected:disabled { cursor: default; }
+  
+  /* 超大箭頭 / 開始 / 完成按鈕 */
+  .btn-action { background: #16a34a; color: #fff; border: none; font-size: 46px; font-weight: 900; line-height: 1; padding: 16px 64px; border-radius: 20px; cursor: pointer; transition: 0.15s; box-shadow: 0 6px 0 #15803d; }
+  .btn-action:active { transform: translateY(4px); box-shadow: 0 2px 0 #15803d; }
+  .btn-action:disabled { background: #cbd5e1; box-shadow: 0 6px 0 #94a3b8; cursor: not-allowed; transform: none; }
+  
+  /* 完成畫面 */
+  .done-icon { font-size: 96px; margin: 20px 0; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div class="card" id="start-screen">
+  <div class="badge-title">a b c</div>
+  <div class="input-row">
+    <div class="input-box">
+      <div class="input-label">班級</div>
+      <input type="tel" id="className" placeholder="101" maxlength="4">
+    </div>
+    <div class="input-box">
+      <div class="input-label">座號</div>
+      <input type="tel" id="seatNumber" placeholder="01" maxlength="2">
+    </div>
+  </div>
+  <button class="btn-action" onclick="startQuiz()">▶</button>
+</div>
+
+<div class="card hidden" id="quiz-screen">
+  <div class="progress-num" id="progress-text">1</div>
+  <div class="grid" id="letter-grid"></div>
+  <button class="btn-action" id="next-btn" onclick="nextQuestion()" disabled>➔</button>
+</div>
+
+<div class="card hidden" id="end-screen">
+  <div class="done-icon">🎉</div>
+  <div style="font-size: 48px; font-weight: 900; color: #16a34a;" id="submit-status">✔</div>
+</div>
+
+<script>
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyXhdpyDpQrdalnqSNXd00Do_eRZ54eGOg-cw20dmUedBSS749LsOXFYCjoUYRTgTA6Sw/exec";
+const ANSWER_KEY = ["e","t","a","o","i","n","s","h","r","d","l","c","u","m","w","f","g","y","p","b","v","k","j","x","q","z"];
+
+let currentIdx = 0;
+let selectedLetter = null;
+let clickCount = 0;
+let studentAnswers = [];
+let classVal = "", seatVal = "";
+
+function playClickSound() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(520, ctx.currentTime);
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.12);
+  } catch(e) {}
+}
+
+function shuffle(array) {
+  let arr = array.slice();
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function startQuiz() {
+  classVal = document.getElementById("className").value.trim();
+  seatVal = document.getElementById("seatNumber").value.trim();
+  if (!classVal) { document.getElementById("className").focus(); return; }
+  if (!seatVal) { document.getElementById("seatNumber").focus(); return; }
+  document.getElementById("start-screen").classList.add("hidden");
+  document.getElementById("quiz-screen").classList.remove("hidden");
+  renderBoard();
+}
+
+function renderBoard() {
+  selectedLetter = null;
+  clickCount = 0;
+  document.getElementById("progress-text").innerText = `${currentIdx + 1}`;
+  const nextBtn = document.getElementById("next-btn");
+  nextBtn.disabled = true;
+  nextBtn.innerText = (currentIdx === 25) ? "✔" : "➔";
+
+  const grid = document.getElementById("letter-grid");
+  grid.innerHTML = "";
+  const letters = shuffle("abcdefghijklmnopqrstuvwxyz".split(""));
+  letters.forEach(char => {
+    const btn = document.createElement("button");
+    btn.className = "letter-btn";
+    btn.innerText = char;
+    btn.onclick = () => selectLetter(btn, char);
+    grid.appendChild(btn);
+  });
+}
+
+function selectLetter(clickedBtn, char) {
+  if (clickCount >= 2 || selectedLetter === char) return;
+  playClickSound();
+  selectedLetter = char;
+  clickCount++;
+  document.querySelectorAll(".letter-btn").forEach(b => b.classList.remove("selected"));
+  clickedBtn.classList.add("selected");
+  document.getElementById("next-btn").disabled = false;
+
+  if (clickCount >= 2) {
+    document.querySelectorAll(".letter-btn").forEach(b => b.disabled = true);
+  }
+}
+
+function nextQuestion() {
+  if (!selectedLetter) return;
+  studentAnswers.push(selectedLetter);
+  if (currentIdx < 25) {
+    currentIdx++;
+    renderBoard();
+  } else {
+    finishQuiz();
+  }
+}
+
+function finishQuiz() {
+  document.getElementById("quiz-screen").classList.add("hidden");
+  document.getElementById("end-screen").classList.remove("hidden");
+
+  let score = 0;
+  let wrongs = [];
+  for (let i = 0; i < 26; i++) {
+    if (studentAnswers[i] === ANSWER_KEY[i]) {
+      score++;
+    } else {
+      wrongs.push(`第${i+1}題(題目:${ANSWER_KEY[i]}/選:${studentAnswers[i]})`);
+    }
+  }
+
+  fetch(SCRIPT_URL, {
+    method: "POST",
+    mode: "no-cors",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      version: "小寫版",
+      className: classVal,
+      seatNumber: seatVal,
+      score: score,
+      wrongList: wrongs.join(", "),
+      fullAnswers: studentAnswers.join("-")
+    })
+  });
+}
+</script>
+</body>
+</html>
